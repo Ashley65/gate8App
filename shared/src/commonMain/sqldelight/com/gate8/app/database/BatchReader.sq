@@ -1,0 +1,93 @@
+
+
+CREATE TABLE Batch (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    total_chapters INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE Chapter (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    batch_id INTEGER NOT NULL,
+    chapter_index INTEGER NOT NULL,
+    title TEXT NOT NULL,
+
+    -- Generation Payload
+    source_text TEXT NOT NULL,
+    voice_model TEXT NOT NULL,
+    speed REAL NOT NULL,
+
+    -- State Management
+    status TEXT NOT NULL, -- Enum: QUEUED, GRAMMAR_CHECK, GENERATING, DOWNLOADING, READY, FAILED
+
+    -- File & Playback Data
+    server_filename TEXT,
+    local_file_path TEXT,
+    duration_ms INTEGER,
+
+    FOREIGN KEY (batch_id) REFERENCES Batch(id) ON DELETE CASCADE
+);
+
+
+insertBatch:
+INSERT INTO Batch(title, created_at)
+VALUES (?, ?);
+
+insertChapter:
+INSERT INTO Chapter(batch_id, chapter_index, title, source_text, voice_model, speed, status)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+
+getBatchWithChapters:
+SELECT * FROM Chapter
+WHERE batch_id = ?
+ORDER BY chapter_index ASC;
+
+getPendingGenerations:
+SELECT * FROM Chapter
+WHERE status IN ('QUEUED', 'GRAMMAR_CHECK', 'GENERATING', 'DOWNLOADING')
+ORDER BY batch_id ASC, chapter_index ASC;
+
+getDownloadedAudio:
+SELECT * FROM Chapter
+WHERE status = 'READY'
+ORDER BY batch_id ASC, chapter_index ASC;
+
+
+updateStatus:
+UPDATE Chapter
+SET status = ?
+WHERE id = ?;
+
+markAsDownloaded:
+UPDATE Chapter
+SET status = 'READY', local_file_path = ?, server_filename = ?
+WHERE id = ?;
+
+updateDuration:
+UPDATE Chapter
+SET duration_ms = ?
+WHERE id = ?;
+
+
+deleteBatch:
+DELETE FROM Batch
+WHERE id = ?;
+
+-- Fetch the single next available task to process sequentially
+getNextPendingJob:
+SELECT * FROM Chapter
+WHERE status IN ('QUEUED', 'GRAMMAR_CHECK', 'GENERATING', 'DOWNLOADING')
+ORDER BY batch_id ASC, chapter_index ASC
+LIMIT 1;
+
+updateSourceText:
+UPDATE Chapter
+SET source_text = ?
+WHERE id = ?;
+
+updateStatusToDownloading:
+UPDATE Chapter
+SET status = 'DOWNLOADING', server_filename = ?
+WHERE id = ?;
